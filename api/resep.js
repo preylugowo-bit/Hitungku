@@ -1,5 +1,5 @@
 // Vercel serverless function: POST /api/resep { nama }
-// Butuh environment variable ANTHROPIC_API_KEY di Vercel.
+// Butuh environment variable GEMINI_API_KEY di Vercel.
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Gunakan POST.' });
   const nama = String(req.body?.nama || '').trim().slice(0, 80);
@@ -10,17 +10,17 @@ Jawab HANYA JSON: {"bahan":[{"nama":"tepung terigu","satuan":"gram","harga":1200
 satuan: gram, ml, butir, pcs, bungkus, atau buah. harga = rupiah per kemasan, isi = isi kemasan, pakai = dipakai per item. Maksimal 12 bahan.
 Jika jelas bukan produk jualan, jawab {"error":"alasan singkat"}.`;
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+    const r = await fetch(url, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 2000, messages: [{ role: 'user', content: prompt }] }),
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json' },
+      }),
     });
-    if (!r.ok) throw new Error('API ' + r.status);
-    const text = (await r.json()).content.map(c => c.text || '').join('');
+    if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + (await r.text()));
+    const text = (await r.json()).candidates[0].content.parts.map(p => p.text || '').join('');
     const out = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
     if (out.error) return res.status(422).json({ error: out.error });
     const bahan = (out.bahan || []).filter(b => b.nama && b.harga > 0 && b.isi > 0 && b.pakai > 0);
